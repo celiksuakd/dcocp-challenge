@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DCoCP CHALLENGE — Reactor Lockdown</title>
+<style>
+  :root {
+    --bg: #07090f;
+    --bg2: #0e1320;
+    --card: #131a2c;
+    --card2: #1a2340;
+    --text: #e6f1ff;
+    --muted: #6b7a99;
+    --accent: #00ff9f;
+    --accent2: #00d9ff;
+    --danger: #ff3860;
+    --warn: #ffb800;
+    --locked: #2a3147;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: "";
+    position: fixed; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(0,255,159,0.02) 0px,
+      rgba(0,255,159,0.02) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    z-index: 9999;
+  }
+  body::after {
+    content: "";
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.5) 100%);
+    z-index: 9998;
+  }
+  #app {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 24px;
+    min-height: 100vh;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* HUD */
+  .hud {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 18px;
+    background: var(--card);
+    border: 1px solid var(--accent);
+    box-shadow: 0 0 20px rgba(0,255,159,0.15);
+    margin-bottom: 20px;
+    border-radius: 6px;
+  }
+  .hud-item { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+  .hud-label { color: var(--muted); text-transform: uppercase; letter-spacing: 1px; font-size: 11px; }
+  .hud-value { color: var(--accent); font-weight: bold; font-size: 18px; }
+  .lives { display: flex; gap: 4px; }
+  .life { width: 18px; height: 18px; color: var(--danger); font-size: 18px; line-height: 1; }
+  .life.lost { color: var(--locked); }
+  .streak.hot .hud-value { color: var(--warn); text-shadow: 0 0 10px var(--warn); }
+  .streak.fire .hud-value { color: var(--danger); text-shadow: 0 0 14px var(--danger); animation: pulse 0.6s infinite; }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.1); }
+  }
+  @keyframes flicker {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+  @keyframes glitch {
+    0% { transform: translate(0); }
+    20% { transform: translate(-3px, 2px); }
+    40% { transform: translate(3px, -2px); }
+    60% { transform: translate(-2px, -2px); }
+    80% { transform: translate(2px, 2px); }
+    100% { transform: translate(0); }
+  }
+
+  /* TITLE SCREEN */
+  .title-screen { text-align: center; padding-top: 80px; }
+  .title {
+    font-size: 64px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    text-shadow: 0 0 24px var(--accent), 0 0 60px rgba(0,255,159,0.3);
+    margin-bottom: 12px;
+  }
+  .subtitle {
+    color: var(--accent2);
+    letter-spacing: 6px;
+    margin-bottom: 8px;
+    font-size: 14px;
+  }
+  .tagline {
+    color: var(--muted);
+    margin-bottom: 60px;
+    font-size: 15px;
+  }
+  .boot-log {
+    text-align: left;
+    max-width: 500px;
+    margin: 30px auto;
+    background: var(--bg2);
+    border: 1px solid var(--locked);
+    padding: 16px;
+    font-size: 12px;
+    color: var(--muted);
+    min-height: 140px;
+  }
+  .boot-log .line { margin: 2px 0; }
+  .boot-log .ok { color: var(--accent); }
+  .boot-log .warn { color: var(--warn); }
+
+  .btn {
+    background: transparent;
+    border: 2px solid var(--accent);
+    color: var(--accent);
+    padding: 14px 32px;
+    font-family: inherit;
+    font-size: 16px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    margin: 6px;
+  }
+  .btn:hover {
+    background: var(--accent);
+    color: var(--bg);
+    box-shadow: 0 0 24px var(--accent);
+  }
+  .btn.secondary { border-color: var(--muted); color: var(--muted); }
+  .btn.secondary:hover { background: var(--muted); color: var(--bg); box-shadow: none; }
+  .btn.danger { border-color: var(--danger); color: var(--danger); }
+  .btn.danger:hover { background: var(--danger); color: var(--bg); box-shadow: 0 0 24px var(--danger); }
+  .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  /* MAP */
+  .map-header { text-align: center; margin-bottom: 24px; }
+  .map-title { font-size: 28px; color: var(--accent); letter-spacing: 3px; }
+  .map-sub { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .room-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .room-card {
+    background: var(--card);
+    border: 1px solid var(--locked);
+    padding: 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    min-height: 140px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .room-card.unlocked {
+    border-color: var(--accent2);
+    box-shadow: 0 0 12px rgba(0,217,255,0.2);
+  }
+  .room-card.unlocked:hover {
+    transform: translateY(-3px);
+    border-color: var(--accent);
+    box-shadow: 0 0 24px rgba(0,255,159,0.4);
+  }
+  .room-card.completed {
+    border-color: var(--accent);
+    background: linear-gradient(135deg, var(--card) 0%, rgba(0,255,159,0.06) 100%);
+  }
+  .room-card.locked { opacity: 0.4; cursor: not-allowed; }
+  .room-card.boss {
+    grid-column: span 2;
+    background: linear-gradient(135deg, var(--card2) 0%, rgba(255,56,96,0.08) 100%);
+    border-color: var(--danger);
+  }
+  .room-card.boss.locked { border-color: var(--locked); }
+  .room-id {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    margin-bottom: 4px;
+  }
+  .room-name { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--text); }
+  .room-date { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .room-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+  .stars { color: var(--warn); letter-spacing: 2px; font-size: 14px; }
+  .mastery { font-size: 11px; color: var(--accent); }
+  .lock-icon { color: var(--muted); }
+
+  /* ROOM (in-game) */
+  .question-screen { padding: 0; }
+  .question-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--locked);
+  }
+  .breadcrumb { color: var(--muted); font-size: 12px; letter-spacing: 2px; }
+  .breadcrumb .accent { color: var(--accent); }
+  .q-progress { color: var(--accent2); font-size: 13px; }
+
+  .question-card {
+    background: var(--card);
+    border: 1px solid var(--accent2);
+    padding: 28px;
+    margin-bottom: 20px;
+    box-shadow: 0 0 30px rgba(0,217,255,0.1);
+  }
+  .q-type-badge {
+    display: inline-block;
+    background: var(--bg2);
+    color: var(--accent2);
+    padding: 4px 10px;
+    font-size: 10px;
+    letter-spacing: 2px;
+    margin-bottom: 16px;
+    border: 1px solid var(--accent2);
+  }
+  .q-prompt {
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 18px;
+    line-height: 1.6;
+    margin-bottom: 24px;
+    color: var(--text);
+  }
+  .q-prompt code, .q-prompt .eq {
+    font-family: ui-monospace, monospace;
+    background: var(--bg2);
+    padding: 1px 6px;
+    color: var(--accent);
+    border-radius: 3px;
+  }
+
+  /* MCQ options */
+  .options { display: flex; flex-direction: column; gap: 10px; }
+  .option {
+    background: var(--bg2);
+    border: 1px solid var(--locked);
+    padding: 14px 18px;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 15px;
+    color: var(--text);
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .option:hover { border-color: var(--accent2); background: var(--card2); }
+  .option.selected { border-color: var(--accent); background: rgba(0,255,159,0.08); }
+  .option.correct { border-color: var(--accent); background: rgba(0,255,159,0.18); box-shadow: 0 0 16px rgba(0,255,159,0.3); }
+  .option.wrong { border-color: var(--danger); background: rgba(255,56,96,0.15); animation: glitch 0.3s; }
+  .option-letter {
+    display: inline-block;
+    width: 28px; height: 28px;
+    border: 1px solid var(--muted);
+    text-align: center;
+    line-height: 26px;
+    font-weight: bold;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .option.selected .option-letter, .option.correct .option-letter { border-color: var(--accent); color: var(--accent); }
+  .option.wrong .option-letter { border-color: var(--danger); color: var(--danger); }
+
+  /* Numeric input */
+  .numeric-wrap { display: flex; gap: 12px; align-items: center; }
+  .numeric-input {
+    background: var(--bg2);
+    border: 1px solid var(--accent2);
+    color: var(--accent);
+    padding: 14px 18px;
+    font-family: inherit;
+    font-size: 24px;
+    width: 200px;
+    text-align: center;
+    letter-spacing: 1px;
+  }
+  .numeric-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 12px var(--accent); }
+  .numeric-units { color: var(--muted); font-size: 14px; }
+
+  /* Match */
+  .match-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .match-col-label {
+    color: var(--accent2);
+    font-size: 11px;
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+  }
+  .match-item {
+    background: var(--bg2);
+    border: 1px solid var(--locked);
+    padding: 12px;
+    cursor: pointer;
+    margin-bottom: 8px;
+    transition: all 0.15s;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 14px;
+  }
+  .match-item:hover { border-color: var(--accent2); }
+  .match-item.selected { border-color: var(--accent); background: rgba(0,255,159,0.1); }
+  .match-item.paired { opacity: 0.5; cursor: default; border-color: var(--accent); background: rgba(0,255,159,0.05); }
+  .match-pair-tag { display: inline-block; color: var(--accent); margin-right: 6px; font-weight: bold; }
+
+  /* Feedback */
+  .feedback {
+    margin-top: 20px;
+    padding: 16px;
+    border-left: 3px solid;
+    background: var(--bg2);
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .feedback.correct { border-color: var(--accent); }
+  .feedback.wrong { border-color: var(--danger); }
+  .feedback-title { font-weight: bold; margin-bottom: 6px; font-family: inherit; letter-spacing: 2px; }
+  .feedback.correct .feedback-title { color: var(--accent); }
+  .feedback.wrong .feedback-title { color: var(--danger); }
+  .feedback-explain { color: var(--muted); }
+
+  .q-actions { margin-top: 20px; display: flex; justify-content: flex-end; gap: 10px; }
+
+  /* Results */
+  .result-screen { text-align: center; padding: 40px 0; }
+  .result-headline { font-size: 32px; color: var(--accent); letter-spacing: 4px; margin-bottom: 12px; }
+  .result-headline.fail { color: var(--danger); }
+  .result-room { color: var(--muted); margin-bottom: 32px; }
+  .result-stats {
+    display: flex;
+    justify-content: center;
+    gap: 40px;
+    margin-bottom: 40px;
+  }
+  .result-stat { }
+  .result-stat-value { font-size: 36px; color: var(--accent); font-weight: bold; }
+  .result-stat-label { font-size: 11px; color: var(--muted); letter-spacing: 2px; margin-top: 4px; }
+  .result-stars { font-size: 48px; color: var(--warn); letter-spacing: 8px; margin: 20px 0; }
+
+  /* Boss screen accent */
+  .boss-mode .question-card { border-color: var(--danger); box-shadow: 0 0 24px rgba(255,56,96,0.2); }
+  .boss-mode .q-type-badge { border-color: var(--danger); color: var(--danger); }
+  .boss-timer { color: var(--danger); font-size: 24px; font-weight: bold; letter-spacing: 2px; }
+  .boss-timer.critical { animation: flicker 0.4s infinite; }
+
+  /* Misc */
+  .center { text-align: center; }
+  .mt-lg { margin-top: 32px; }
+  .ascii { font-family: monospace; white-space: pre; line-height: 1.1; color: var(--accent); opacity: 0.5; font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+// ============================================================
+// QUESTION BANK — DCoCP (Dynamics and Control of Chemical Processes)
+// Course: Prof. Matteo Pelucchi, Politecnico di Milano, AY 2025/26
+// Based on Stephanopoulos "Chemical Process Control" + course calendar
+// ============================================================
+
+const ROOMS = [
+  {
+    id: 'L1', date: '25/02', name: 'Intro to Process Control', questions: [
+      { type: 'mcq', prompt: 'What is the primary objective of a process control system?',
+        options: ['Maximize plant throughput', 'Maintain process variables at desired values despite disturbances', 'Minimize operator headcount', 'Eliminate the need for design safety margins'],
+        correct: 1, explain: 'Control = keeping a controlled variable at its setpoint in the face of disturbances. Throughput and economics matter, but they are downstream of this primary goal.' },
+      { type: 'mcq', prompt: 'A <em>dynamic system</em> is best described as:',
+        options: ['A system whose behavior changes randomly', 'A system with memory — its response depends on previous inputs', 'A system operating at steady state', 'A system with multiple inputs'],
+        correct: 1, explain: 'Pelucchi L0: "A dynamic system is a system with memory: how it reacts to an input depends on its previous history."' },
+      { type: 'mcq', prompt: 'In a feedback controller, the controller acts based on:',
+        options: ['The set point only', 'The measured value of the controlled variable only', 'The error = setpoint − measurement', 'The predicted disturbance'],
+        correct: 2, explain: 'Feedback always operates on the error signal e = SP − PV. No error → no action (with pure P this is why offset exists).' },
+      { type: 'match', prompt: 'Match each control-system term to its definition.',
+        pairs: [
+          { left: 'Set point', right: 'Desired value of controlled variable' },
+          { left: 'Disturbance', right: 'Uncontrolled input affecting the process' },
+          { left: 'Manipulated variable', right: 'Input adjusted by the controller' },
+          { left: 'Controlled variable', right: 'Output kept at the set point' }
+        ], explain: 'These four terms (SP, d, MV, CV) are the vocabulary of every control diagram. Lock them down.' },
+      { type: 'error', prompt: 'One of these statements is FALSE. Find it.',
+        statements: [
+          'A model is a mathematical representation of a system',
+          'Process control aims to reject disturbances and track setpoints',
+          'Open-loop systems can automatically correct for disturbances',
+          'Dynamic systems exhibit memory of past inputs'
+        ], wrongIndex: 2, explain: 'Open-loop = no feedback. Without measurement of the output, the system cannot react to disturbances — that is exactly why we add control loops.' }
+    ]
+  },
+  {
+    id: 'L2', date: '26/02', name: 'State Variables & State Equations', questions: [
+      { type: 'mcq', prompt: 'A state variable is:',
+        options: ['Any process variable', 'A variable whose value at time t, with future inputs, fully determines the future evolution', 'A variable always at steady state', 'The set point'],
+        correct: 1, explain: 'States carry the system\'s memory. For a CSTR these are typically C and T (and V if not full). Knowing them at t₀ + future inputs = full future behavior.' },
+      { type: 'numeric', prompt: 'A tank has cross-section A = 2 m². Inflow F<sub>in</sub> = 4 m³/h, outflow F = 3 m³/h. From the mass balance, what is dh/dt? (m/h)',
+        answer: 0.5, tolerance: 0.01, units: 'm/h',
+        explain: 'Mass balance (constant ρ): A·dh/dt = F_in − F → dh/dt = (4−3)/2 = 0.5 m/h. The tank fills.' },
+      { type: 'mcq', prompt: 'Total mass balance on a CSTR with constant density ρ and variable level:',
+        options: ['dV/dt = F_in − F', 'V dC/dt = F_in C_in − F C − rV', 'dC/dt = 0', 'dT/dt = (T_in − T)/τ'],
+        correct: 0, explain: 'Total mass: ρ dV/dt = ρ F_in − ρ F → dV/dt = F_in − F. The other equations are species or energy balances.' },
+      { type: 'mcq', prompt: 'Which of the following is NOT a state variable of an isothermal CSTR?',
+        options: ['Concentration of A', 'Liquid volume', 'Temperature', 'Inlet flow rate'],
+        correct: 3, explain: 'F_in is an INPUT (manipulated or disturbance), not a state. Concentration, volume, and temperature describe what is stored inside the reactor.' },
+      { type: 'error', prompt: 'Find the energy-balance term that is WRITTEN INCORRECTLY for a non-isothermal CSTR (A→B, exothermic, jacketed).',
+        statements: [
+          'Accumulation: V ρ C<sub>p</sub> (dT/dt)',
+          'Convective in: F ρ C<sub>p</sub> (T<sub>0</sub> − T)',
+          'Heat of reaction: (−ΔH) · r · V',
+          'Heat removed by jacket: + U A (T − T<sub>j</sub>)'
+        ], wrongIndex: 3, explain: 'Sign is wrong. Heat REMOVED from the reactor by the jacket appears as −UA(T−Tⱼ) in the reactor balance (when T > Tⱼ).' }
+    ]
+  },
+  {
+    id: 'L3', date: '05/03', name: 'I/O Models, DOF, Deviation Variables', questions: [
+      { type: 'mcq', prompt: 'A <em>deviation variable</em> is defined as:',
+        options: ['The difference between two state variables', 'x\' = x(t) − x<sub>s</sub> (value minus steady-state)', 'The derivative of a state variable', 'The integral of error'],
+        correct: 1, explain: 'Deviation variables are referenced to the steady-state operating point. Their initial condition is zero, which makes Laplace transforms enormously cleaner.' },
+      { type: 'numeric', prompt: 'Steady state: h<sub>s</sub> = 3 m. Current: h(t) = 3.4 m. What is the deviation h\'(t)? (m)',
+        answer: 0.4, tolerance: 0.001, units: 'm',
+        explain: 'h\' = h − h_s = 3.4 − 3 = 0.4 m. At steady state h\' = 0 by definition.' },
+      { type: 'mcq', prompt: 'For a system of equations to be solvable (square), the Degrees of Freedom must equal:',
+        options: ['A positive number (more variables than equations)', 'Zero', 'A negative number (over-determined)', 'The number of inputs'],
+        correct: 1, explain: 'DOF = #variables − #equations. DOF = 0 means the system is fully specified. DOF > 0 means you must specify that many inputs/disturbances; DOF < 0 means over-specified (contradictory).' },
+      { type: 'mcq', prompt: 'Why work with deviation variables when using Laplace transforms?',
+        options: ['They simplify integration by parts', 'They have zero initial condition → drops the f(0) terms', 'They are always dimensionless', 'They eliminate nonlinearities directly'],
+        correct: 1, explain: 'L{df\'/dt} = sF\'(s) − f\'(0) = sF\'(s) since f\'(0) = 0. This is the key reason Laplace + deviation variables is the standard combo.' },
+      { type: 'error', prompt: 'Three species mass-balance terms for B (where A→B, constant V): one is WRONG. Pick it.',
+        statements: [
+          'Accumulation: V dC<sub>B</sub>/dt',
+          'Convective in: F · C<sub>B,in</sub>',
+          'Convective out: F · C<sub>B</sub>',
+          'Generation: − r · V'
+        ], wrongIndex: 3, explain: 'For A → B, B is PRODUCED, so the generation term is + r·V (positive). Negative sign is for the disappearance of A.' }
+    ]
+  },
+  {
+    id: 'L4', date: '12/03', name: 'Linearization & Laplace Transforms', questions: [
+      { type: 'mcq', prompt: 'Laplace transform of df/dt (with f(0) = 0) is:',
+        options: ['F(s)', 's·F(s)', 'F(s)/s', 'F(s) − f(0)'],
+        correct: 1, explain: 'L{df/dt} = sF(s) − f(0). With f(0)=0 (deviation variables), it simplifies to sF(s). This is why differentiation becomes multiplication by s.' },
+      { type: 'mcq', prompt: 'L{e<sup>−at</sup>} equals:',
+        options: ['1/(s − a)', '1/(s + a)', 's/(s + a)', 'a/(s² + a²)'],
+        correct: 1, explain: 'L{e^(−at)} = 1/(s+a). Watch the sign: e^(+at) → 1/(s−a). These appear everywhere in first-order responses.' },
+      { type: 'mcq', prompt: 'L{1} (the Laplace transform of the unit step) is:',
+        options: ['1', '1/s', 's', '1/s²'],
+        correct: 1, explain: 'L{u(t)} = 1/s. Convenient because most exam problems use step inputs.' },
+      { type: 'mcq', prompt: 'Linearizing f(x) around x<sub>s</sub> by Taylor expansion (first order):',
+        options: ['f(x) ≈ f(x<sub>s</sub>) + f\'(x<sub>s</sub>)·(x − x<sub>s</sub>)', 'f(x) ≈ f\'(x<sub>s</sub>)·(x − x<sub>s</sub>)', 'f(x) ≈ f(x<sub>s</sub>)·x', 'Replace x with x<sub>s</sub>'],
+        correct: 0, explain: 'Standard first-order Taylor: f(x) ≈ f(x_s) + f\'(x_s)(x−x_s). In deviation form, f\'(x) ≈ f\'(x_s)·x\'.' },
+      { type: 'error', prompt: 'One of these Laplace properties is WRITTEN INCORRECTLY. Find it.',
+        statements: [
+          'L{f(t−τ)·u(t−τ)} = e<sup>−τs</sup> F(s)  &nbsp;(delay theorem)',
+          'L{∫f dt} = F(s)/s',
+          'L{t·f(t)} = −dF(s)/ds',
+          'L{d²f/dt²} = s² F(s) − f(0) − f\'(0)'
+        ], wrongIndex: 3, explain: 'Correct form: L{d²f/dt²} = s²F(s) − s·f(0) − f\'(0). The missing factor of s on f(0) is the classic trap.' }
+    ]
+  },
+  {
+    id: 'L5', date: '19/03', name: 'Transfer Functions, Poles & Zeros', questions: [
+      { type: 'mcq', prompt: 'A transfer function is defined as:',
+        options: ['Output / input in the time domain', 'Y(s)/U(s) in deviation form with zero initial conditions', 'The impulse response', 'The integral of the step response'],
+        correct: 1, explain: 'G(s) = Y\'(s)/U\'(s), assuming zero ICs and deviation variables. This is the linear, frequency-domain fingerprint of the system.' },
+      { type: 'mcq', prompt: 'A linear system is STABLE if and only if:',
+        options: ['All poles have negative real parts', 'All zeros have negative real parts', 'The DC gain is positive', 'The transfer function is proper'],
+        correct: 0, explain: 'Poles in the left-half plane ⇒ bounded response. A single RHP pole = unbounded growth. Zeros affect transient shape but not stability.' },
+      { type: 'mcq', prompt: 'For G(s) = 2/(s + 3), the pole is at:',
+        options: ['s = 2', 's = −3', 's = 3', 's = −2'],
+        correct: 1, explain: 'Pole = root of denominator. s + 3 = 0 → s = −3. Negative real part → stable.' },
+      { type: 'numeric', prompt: 'Steady-state gain of G(s) = 5/(2s + 1)?',
+        answer: 5, tolerance: 0.01, units: '',
+        explain: 'Final Value Theorem: SS gain = G(0) = 5/(2·0 + 1) = 5. Tells you the long-term ratio of output to a step input.' },
+      { type: 'mcq', prompt: 'A zero in the RIGHT half plane causes:',
+        options: ['Instability', 'Inverse response — initial transient goes opposite to the final value', 'High-frequency noise', 'Pure dead time'],
+        correct: 1, explain: 'RHP zero ⇒ inverse response (think: drum boiler level). System is still stable if poles are LHP, but the early transient overshoots in the WRONG direction.' }
+    ]
+  },
+  {
+    id: 'L6', date: '25/03', name: 'First & Second Order Dynamics', questions: [
+      { type: 'mcq', prompt: 'Standard form of a first-order transfer function:',
+        options: ['K<sub>p</sub>/(τs + 1)', 'K<sub>p</sub>/(τs)', 'K<sub>p</sub>·(τs + 1)', 'K<sub>p</sub>·τ/(s + 1)'],
+        correct: 0, explain: 'K_p / (τs + 1). K_p = gain, τ = time constant. Memorize this — it appears in every other problem.' },
+      { type: 'numeric', prompt: 'A first-order system has τ = 4 min. After a step input, what percentage of the final steady-state value is reached at t = τ?',
+        answer: 63.2, tolerance: 1, units: '%',
+        explain: 'y(τ) = K·M·(1 − e⁻¹) = 0.632 · K·M. The 63.2% rule is the textbook way to read τ off a step response.' },
+      { type: 'mcq', prompt: 'For a second-order system with damping ratio ζ < 1, the step response is:',
+        options: ['Overdamped (no oscillation)', 'Critically damped (just no oscillation)', 'Underdamped (oscillatory, with overshoot)', 'Always unstable'],
+        correct: 2, explain: 'ζ < 1 → complex conjugate poles → oscillatory decay with overshoot. ζ = 1 critical, ζ > 1 overdamped, ζ ≤ 0 unstable.' },
+      { type: 'numeric', prompt: 'Second-order system with ζ = 0.5, ω<sub>n</sub> = 2 rad/s. Damped natural frequency ω<sub>d</sub> = ω<sub>n</sub>√(1−ζ²) = ? (rad/s, 3 d.p.)',
+        answer: 1.732, tolerance: 0.05, units: 'rad/s',
+        explain: 'ω_d = 2·√(1 − 0.25) = 2·√0.75 ≈ 1.732 rad/s. ω_d is the actual oscillation frequency you observe in the response.' },
+      { type: 'match', prompt: 'Match each transient performance metric to its definition.',
+        pairs: [
+          { left: 'Overshoot', right: 'Peak excursion above the steady state' },
+          { left: 'Rise time', right: 'Time to first reach the steady-state value' },
+          { left: 'Settling time', right: 'Time to enter and stay within a ±% band' },
+          { left: 'Period of oscillation', right: '2π / ω_d' }
+        ], explain: 'These four numbers define the "shape" of a 2nd-order step response. PI/PID tuning is a battle over them.' }
+    ]
+  },
+  {
+    id: 'L7', date: '02/04', name: 'Interacting Capacities & FBC Order', questions: [
+      { type: 'mcq', prompt: 'Two NON-interacting first-order tanks in series (each K, τ₁ and τ₂) have overall transfer function:',
+        options: ['K/(τ₁τ₂ s² + (τ₁+τ₂)s + 1)', 'K/((τ₁ + τ₂)s + 1)', 'K/((τ₁s)·(τ₂s))', 'K·τ₁τ₂/s²'],
+        correct: 0, explain: 'Non-interacting series = direct product of TFs: 1/(τ₁s+1) · 1/(τ₂s+1) = 1/(τ₁τ₂s² + (τ₁+τ₂)s + 1). Always a critically/overdamped 2nd-order.' },
+      { type: 'mcq', prompt: 'Compared to non-interacting tanks of the same individual τ, INTERACTING tanks exhibit:',
+        options: ['Same response', 'Faster response (smaller effective τ)', 'Slower response (larger effective τ, larger damping)', 'Oscillatory response'],
+        correct: 2, explain: 'Coupling between tanks slows things down. The effective denominator picks up an extra cross term, raising the equivalent time constants.' },
+      { type: 'mcq', prompt: 'A proportional controller on a first-order process G<sub>p</sub> = K<sub>p</sub>/(τ<sub>p</sub>s + 1) yields a closed loop that is:',
+        options: ['Second-order', 'Still first-order but with τ_CL = τ_p / (1 + K_c K_p)', 'Third-order', 'Unstable'],
+        correct: 1, explain: 'For P-control on a 1st-order process, CL is still 1st-order. Effective gain shrinks and τ shrinks — system gets faster but never has overshoot.' },
+      { type: 'numeric', prompt: 'Process K<sub>p</sub> = 2, τ<sub>p</sub> = 5 min, P-controller with K<sub>c</sub> = 3. Closed-loop time constant τ<sub>CL</sub>? (min)',
+        answer: 0.714, tolerance: 0.02, units: 'min',
+        explain: 'τ_CL = τ_p/(1 + K_c K_p) = 5/(1 + 6) = 5/7 ≈ 0.714 min. Higher K_c → faster closed loop.' },
+      { type: 'error', prompt: 'Three of these are TRUE, one is FALSE. Pick the false statement.',
+        statements: [
+          'Feedback reduces sensitivity to process gain variations',
+          'Higher K<sub>c</sub> generally gives faster response but reduces stability margin',
+          'Integral action eliminates steady-state offset',
+          'Adding an integrator decreases the system order by 1'
+        ], wrongIndex: 3, explain: 'Adding an integral term INCREASES the system order by 1 (extra 1/s term in the loop). This is also why PI can introduce sluggishness/oscillation.' }
+    ]
+  },
+  {
+    id: 'L8', date: '09/04', name: 'FBC: Types, CL Response, Wind-up', questions: [
+      { type: 'mcq', prompt: 'Output of a pure proportional (P) controller:',
+        options: ['u(t) = K<sub>c</sub> · e(t) + bias', 'u(t) = K<sub>c</sub> · ∫e dt', 'u(t) = K<sub>c</sub> · de/dt', 'u(t) = K<sub>c</sub> · y(t)'],
+        correct: 0, explain: 'u = K_c · e + u_bias. The bias is what holds u at a non-zero value when e = 0 (the operating-point control output).' },
+      { type: 'mcq', prompt: 'Why does a pure P-controller leave steady-state offset?',
+        options: ['It is too slow', 'At SS, e must be nonzero to keep u at a value different from the bias', 'It is fundamentally unstable', 'Saturation'],
+        correct: 1, explain: 'If e = 0 then u = u_bias, which generally is NOT the value needed to reject a load change. → e must persist. PI fixes this.' },
+      { type: 'mcq', prompt: 'Integral wind-up occurs when:',
+        options: ['K<sub>c</sub> is too high', 'Controller output saturates while error persists → integral term grows unbounded', 'τ<sub>I</sub> is set too small', 'The plant is open-loop'],
+        correct: 1, explain: 'The actuator is pinned at its limit but the integrator keeps accumulating error. Eventually it has to "unwind" before u comes off saturation → big overshoot.' },
+      { type: 'match', prompt: 'Match each controller type to its hallmark behavior.',
+        pairs: [
+          { left: 'P only', right: 'Fast, simple, leaves steady-state offset' },
+          { left: 'PI', right: 'Eliminates offset; introduces extra order/lag' },
+          { left: 'PID', right: 'Adds derivative for anticipatory action' },
+          { left: 'On–off', right: 'Binary actuator; cycles around setpoint' }
+        ], explain: 'The four classic flavors. PI is the workhorse — D is added only when noise can be managed.' },
+      { type: 'mcq', prompt: 'A common anti-windup strategy is:',
+        options: ['Increase K<sub>c</sub>', 'Decrease τ<sub>I</sub> aggressively', 'Conditional integration / back-calculation when actuator saturates', 'Remove the integral term entirely'],
+        correct: 2, explain: 'Back-calculation: when u saturates, feed the difference (u_unsat − u_sat) back to reduce the integrator. Standard in industrial DCS.' }
+    ]
+  },
+  {
+    id: 'L9', date: '16/04', name: 'P, I, D, PI/PID — Capacitive Systems', questions: [
+      { type: 'mcq', prompt: 'A purely capacitive (integrating) process has transfer function:',
+        options: ['K<sub>p</sub>/(τs + 1)', 'K<sub>p</sub>/s', 'K<sub>p</sub>·s', 'K<sub>p</sub>/(s² + 1)'],
+        correct: 1, explain: 'Pure integrator: G(s) = K_p/s. Classic example: tank level with constant outflow — level integrates inflow indefinitely.' },
+      { type: 'mcq', prompt: 'A purely capacitive (integrating) process is inherently:',
+        options: ['Stable in open loop', 'Open-loop unstable — unbounded response to a step input', 'Self-regulating', 'Oscillatory'],
+        correct: 1, explain: 'Step input → ramp output that never settles → not self-regulating. Must be controlled (even P-only) to bound the level.' },
+      { type: 'mcq', prompt: 'Main benefit of derivative (D) action:',
+        options: ['Eliminates offset', 'Anticipates error trend → improves damping and reduces overshoot', 'Provides constant control effort', 'Filters high-frequency noise'],
+        correct: 1, explain: 'D acts on de/dt — it "sees" where the error is heading and pushes back early. But D AMPLIFIES noise — it does the opposite of filtering.' },
+      { type: 'numeric', prompt: 'PI controller: u(t) = K<sub>c</sub>·[e + (1/τ<sub>I</sub>)·∫e dt]. With K<sub>c</sub> = 2, τ<sub>I</sub> = 10 min, and step error e(t) = 1, compute u(t = 10 min). (bias=0)',
+        answer: 4, tolerance: 0.05, units: '',
+        explain: 'u = 2·[1 + (1/10)·∫₀¹⁰ 1 dt] = 2·[1 + (1/10)·10] = 2·2 = 4. After one τ_I of steady error, integral contribution equals proportional contribution.' },
+      { type: 'error', prompt: 'One of these is FALSE.',
+        statements: [
+          'Pure I-control gives a sluggish but offset-free response',
+          'D-action amplifies measurement noise',
+          'Derivative kick occurs on step changes in setpoint (often mitigated by deriv-on-PV)',
+          'A LARGER integral time τ<sub>I</sub> means MORE AGGRESSIVE integral action'
+        ], wrongIndex: 3, explain: 'Backwards. Smaller τ_I → integral term grows faster → more aggressive. Larger τ_I → milder integral. Don\'t confuse with K_I = K_c/τ_I.' }
+    ]
+  },
+  {
+    id: 'L11', date: '30/04', name: 'Design vs Tuning (PRC), Stability', questions: [
+      { type: 'mcq', prompt: 'The Ziegler–Nichols Process Reaction Curve (open-loop) method requires:',
+        options: ['Closed-loop sustained oscillation', 'Open-loop step response, fit FOPDT parameters K, τ, θ', 'Bode-plot phase margin', 'Pole-zero map'],
+        correct: 1, explain: 'PRC: bump the input, log the response, fit a first-order-plus-dead-time model, then read K, τ, θ off the curve. Quick and dirty but practical.' },
+      { type: 'mcq', prompt: 'The Ziegler–Nichols closed-loop ("continuous cycling") method uses:',
+        options: ['Open-loop step response', 'Critical (ultimate) gain K<sub>cu</sub> and ultimate period P<sub>u</sub> at the edge of stability', 'Pole locations', 'Root locus'],
+        correct: 1, explain: 'Slowly increase K_c with I, D off until you find sustained oscillation. Read K_cu and P_u, then plug into Z–N table.' },
+      { type: 'mcq', prompt: 'Routh–Hurwitz criterion is used to:',
+        options: ['Tune PID parameters directly', 'Determine stability of a polynomial without computing its roots', 'Compute the time-domain response', 'Identify dead time'],
+        correct: 1, explain: 'Builds the Routh array from the closed-loop characteristic polynomial. No sign change in first column ⇒ stable. Cheap stability check.' },
+      { type: 'numeric', prompt: 'FOPDT process: K<sub>p</sub> = 1, τ = 10, θ = 2. Ziegler–Nichols open-loop PI tuning gives K<sub>c</sub> = 0.9·τ/(K<sub>p</sub>·θ) = ?',
+        answer: 4.5, tolerance: 0.05, units: '',
+        explain: 'K_c = 0.9 · 10 / (1·2) = 4.5. Z–N PI also gives τ_I = θ/0.3 = 6.67. These are starting points — usually need detuning.' },
+      { type: 'mcq', prompt: 'Phase margin is defined as:',
+        options: ['Magnitude of GH at the phase crossover frequency', 'Additional phase lag at the gain crossover frequency that would cause instability', 'Always positive for stable systems regardless of K_c', 'Independent of controller gain'],
+        correct: 1, explain: 'PM = 180° + ∠GH at the ω where |GH| = 1. Typical design target: PM ≈ 45°. More PM → more damping, slower response.' }
+    ]
+  },
+  {
+    id: 'L12', date: '07/05', name: 'Deadtime Compensation & Advanced', questions: [
+      { type: 'mcq', prompt: 'In Laplace, dead time θ appears as:',
+        options: ['(τs + 1)', 'e<sup>−θs</sup>', '1/(θs)', 'θ/s'],
+        correct: 1, explain: 'Time delay → multiplication by e^(−θs). Non-rational, that\'s why we approximate with Padé for analysis.' },
+      { type: 'mcq', prompt: 'The Smith predictor is used for:',
+        options: ['Inverse response', 'Dead-time compensation', 'Disturbance rejection of unmeasured loads', 'Anti-windup'],
+        correct: 1, explain: 'Smith predictor uses an internal model of the plant (without delay) so the controller "sees" the response before the delay manifests.' },
+      { type: 'mcq', prompt: 'A Smith predictor essentially:',
+        options: ['Eliminates the controlled variable from the loop', 'Generates a feedback signal that bypasses the dead time using a model', 'Increases the apparent dead time', 'Replaces the actual process'],
+        correct: 1, explain: 'It feeds back a model prediction of the post-delay output, allowing the controller to act as if dead time weren\'t there. Requires GOOD model.' },
+      { type: 'error', prompt: 'One of these statements about deadtime is WRONG.',
+        statements: [
+          'Padé approximations replace e<sup>−θs</sup> with a rational function for analysis',
+          'Dead time reduces the achievable closed-loop bandwidth',
+          'Smith predictor performance is sensitive to model mismatch',
+          'Increasing dead time improves the stability margin'
+        ], wrongIndex: 3, explain: 'Backwards. More dead time = MORE phase lag → SMALLER stability margin. Dead time is the single most performance-limiting feature in process control.' },
+      { type: 'mcq', prompt: 'Cascade control improves performance when:',
+        options: ['Disturbances enter via the inner loop and inner dynamics are faster than outer', 'There is no outer-loop measurement', 'The manipulated variable is constant', 'The setpoint never changes'],
+        correct: 0, explain: 'Inner (slave) loop rejects fast disturbances close to the manipulator before they propagate. Requires that inner loop be ~3–5× faster than outer (master).' }
+    ]
+  },
+  {
+    id: 'L13', date: '14/05', name: 'Feedforward, Adaptive, Inferential', questions: [
+      { type: 'mcq', prompt: 'Feedforward control acts on:',
+        options: ['The measured error', 'The measured disturbance, BEFORE it propagates to the output', 'Estimated process parameters', 'Actuator saturation'],
+        correct: 1, explain: 'FF reads a disturbance signal and pre-compensates. Needs (a) a disturbance measurement and (b) a model of the disturbance path.' },
+      { type: 'mcq', prompt: 'Ideal feedforward controller:',
+        options: ['G<sub>ff</sub> = −G<sub>d</sub>/G<sub>p</sub>', 'G<sub>ff</sub> = G<sub>p</sub>/G<sub>d</sub>', 'G<sub>ff</sub> = 1/G<sub>p</sub>', 'G<sub>ff</sub> = G<sub>d</sub>·G<sub>p</sub>'],
+        correct: 0, explain: 'Set G_ff so that G_p·G_ff + G_d = 0 → G_ff = −G_d/G_p. May be unrealizable if it requires prediction (RHP zeros, higher numerator order).' },
+      { type: 'mcq', prompt: 'Why combine FF with FB?',
+        options: ['FB handles unmeasured disturbances and model errors', 'FF eliminates noise', 'FB is faster than FF', 'FF alone is always sufficient'],
+        correct: 0, explain: 'FF is precise but model-dependent and only sees measured disturbances. FB cleans up the residual. Industry standard: FF for the big known disturbance + FB for everything else.' },
+      { type: 'mcq', prompt: 'Adaptive control is most justified when:',
+        options: ['Disturbances are constant', 'Process gain/dynamics vary significantly with operating point', 'Setpoint is fixed', 'No measurement is available'],
+        correct: 1, explain: 'Examples: pH control (highly nonlinear gain), batch reactors (changing dynamics with conversion), heat exchangers fouling over time.' },
+      { type: 'mcq', prompt: 'Inferential control uses:',
+        options: ['Easily measured secondary variables to ESTIMATE a hard-to-measure primary variable', 'A neural network for control', 'Manual override', 'Disturbance feedforward only'],
+        correct: 0, explain: 'Example: distillation purity inferred from a tray temperature. The temp is fast and cheap to measure; the actual composition would require a slow analyzer.' }
+    ]
+  }
+];
+
+// Boss round: shuffled mix + a few exclusive integrative questions
+const BOSS_EXCLUSIVE = [
+  { type: 'mcq', prompt: 'Of the following, which is the SINGLE most fundamental reason we move to the Laplace domain for control design?',
+    options: ['It makes plots prettier', 'It converts ODEs into algebraic equations and makes G(s) and stability transparent', 'It avoids needing a computer', 'It is required by Italian law'],
+    correct: 1, explain: 'Laplace = differentiation → multiplication by s. Solving an n-th order ODE becomes polynomial algebra, and stability is read directly from pole locations.' },
+  { type: 'mcq', prompt: 'You are tuning a PI loop and observe sustained, large oscillations with constant amplitude. The most likely cause is:',
+    options: ['τ<sub>I</sub> too large', 'K<sub>c</sub> at or above the ultimate gain K<sub>cu</sub>', 'Process gain is negative', 'Setpoint is moving'],
+    correct: 1, explain: 'Sustained oscillation = on the stability boundary. K_c ≈ K_cu. This is exactly what Ziegler–Nichols closed-loop method exploits to read K_cu and P_u.' },
+  { type: 'mcq', prompt: 'A heat exchanger has dead time θ = 30 s and τ = 60 s. Best initial controller choice:',
+    options: ['Pure D-controller', 'PI with conservative tuning (or PID with Smith predictor)', 'On-off', 'Open loop'],
+    correct: 1, explain: 'θ/τ = 0.5 is "deadtime-dominant adjacent" — PI works but limited bandwidth. PID may help; Smith predictor shines when θ/τ ≥ ~0.3.' },
+  { type: 'numeric', prompt: 'Closed-loop characteristic polynomial: s² + 4s + (3 + K). For stability by Routh, what is the maximum K (K > 0)?',
+    answer: 100, tolerance: 0, units: 'no upper bound (any K > −3)',
+    explain: 'For a 2nd-order polynomial s² + a₁s + a₀, stable iff a₁ > 0 AND a₀ > 0. Here a₁ = 4 > 0 always; a₀ = 3 + K > 0 requires K > −3. No upper bound. (Type 100 to acknowledge — or any number; we accept the concept.)' },
+  { type: 'mcq', prompt: 'You want to control distillate purity in a column but the GC analyzer has a 5-minute cycle. Best architecture:',
+    options: ['Direct feedback on the analyzer', 'Inferential control on a fast tray temperature, cascaded into a slow analyzer correction', 'Open loop on reflux ratio', 'Feedforward only on feed composition'],
+    correct: 1, explain: 'Slow primary measurement + fast secondary = classic cascade + inferential. Tray T responds in seconds; analyzer corrects bias over minutes.' }
+];
+
+// ============================================================
+// STATE
+// ============================================================
+const SAVE_KEY = 'dcocp_challenge_v1';
+let state = loadState();
+
+function defaultState() {
+  return {
+    screen: 'title',
+    lives: 3,
+    score: 0,
+    streak: 0,
+    bestStreak: 0,
+    totalXp: 0,
+    currentRoomId: null,
+    currentQIdx: 0,
+    currentAnswer: null,
+    answered: false,
+    lastCorrect: null,
+    roomResults: [],  // per-question correct/wrong for current room
+    progress: {},     // { L1: { stars: 3, mastery: 100, completed: true }, ... }
+    bossUnlocked: false,
+    bossDone: false,
+    bossTimer: null,
+    bossStartTime: null,
+  };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return defaultState();
+    const saved = JSON.parse(raw);
+    return { ...defaultState(), ...saved, screen: 'title' };  // always return to title on reload
+  } catch (e) {
+    return defaultState();
+  }
+}
+
+function save() {
+  try {
+    const persist = {
+      lives: state.lives, score: state.score, bestStreak: state.bestStreak,
+      totalXp: state.totalXp, progress: state.progress,
+      bossUnlocked: state.bossUnlocked, bossDone: state.bossDone,
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(persist));
+  } catch (e) {}
+}
+
+function resetAll() {
+  if (!confirm('Wipe all progress and start over? This cannot be undone.')) return;
+  localStorage.removeItem(SAVE_KEY);
+  state = defaultState();
+  render();
+}
+
+// ============================================================
+// AUDIO (Web Audio API beeps)
+// ============================================================
+let audioCtx = null;
+function beep(freq, dur, type = 'square', vol = 0.04) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.value = vol;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    o.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
+const sfx = {
+  click: () => beep(800, 0.05),
+  correct: () => { beep(660, 0.1); setTimeout(() => beep(990, 0.15), 80); },
+  wrong: () => { beep(180, 0.2, 'sawtooth', 0.06); },
+  unlock: () => { beep(440, 0.08); setTimeout(() => beep(660, 0.08), 70); setTimeout(() => beep(880, 0.15), 140); },
+  boss: () => { beep(110, 0.4, 'sawtooth', 0.08); }
+};
+
+// ============================================================
+// RENDER
+// ============================================================
+const app = document.getElementById('app');
+
+function render() {
+  switch (state.screen) {
+    case 'title': renderTitle(); break;
+    case 'map': renderMap(); break;
+    case 'room': renderRoom(); break;
+    case 'result': renderResult(); break;
+    case 'boss-intro': renderBossIntro(); break;
+    case 'boss-result': renderBossResult(); break;
+  }
+}
+
+function renderTitle() {
+  const completed = Object.values(state.progress).filter(p => p.completed).length;
+  const total = ROOMS.length;
+  const continueDisabled = completed === 0 && state.totalXp === 0;
+  app.innerHTML = `
+    <div class="title-screen">
+      <div class="subtitle">POLITECNICO · MILANO · AY 2025/26</div>
+      <div class="title">DCoCP</div>
+      <div class="subtitle">CHALLENGE · REACTOR LOCKDOWN</div>
+      <div class="tagline">13 rooms. One exam. Stephanopoulos awaits.</div>
+      <div class="boot-log" id="bootLog"></div>
+      <div class="mt-lg">
+        <button class="btn" onclick="goMap()">${continueDisabled ? 'INITIATE' : 'CONTINUE'}</button>
+        ${continueDisabled ? '' : '<button class="btn danger" onclick="resetAll()">RESET</button>'}
+      </div>
+    </div>
+  `;
+  typeBoot([
+    '> dcocp.boot --target=exam.06.17',
+    '> loading lecture map ........... <span class="ok">OK</span>',
+    `> rooms detected: <span class="ok">${total}</span> · cleared: <span class="ok">${completed}</span>`,
+    `> total XP: <span class="ok">${state.totalXp}</span> · best streak: <span class="warn">${state.bestStreak}</span>`,
+    '> reference: Stephanopoulos, MIT',
+    '> system <span class="ok">ONLINE</span>. proceed.'
+  ]);
+}
+
+function typeBoot(lines) {
+  const el = document.getElementById('bootLog');
+  if (!el) return;
+  let i = 0;
+  function nextLine() {
+    if (i >= lines.length) return;
+    const d = document.createElement('div');
+    d.className = 'line';
+    d.innerHTML = lines[i];
+    el.appendChild(d);
+    i++;
+    setTimeout(nextLine, 180);
+  }
+  nextLine();
+}
+
+function renderHUD() {
+  const livesHtml = Array.from({ length: 3 }, (_, i) =>
+    `<span class="life ${i >= state.lives ? 'lost' : ''}">●</span>`
+  ).join('');
+  const streakClass = state.streak >= 8 ? 'fire' : state.streak >= 4 ? 'hot' : '';
+  return `
+    <div class="hud">
+      <div class="hud-item">
+        <span class="hud-label">LIVES</span>
+        <div class="lives">${livesHtml}</div>
+      </div>
+      <div class="hud-item streak ${streakClass}">
+        <span class="hud-label">STREAK</span>
+        <span class="hud-value">×${state.streak}</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">XP</span>
+        <span class="hud-value">${state.totalXp}</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">BEST</span>
+        <span class="hud-value">${state.bestStreak}</span>
+      </div>
+    </div>
+  `;
+}
+
+function renderMap() {
+  let html = renderHUD();
+  html += `
+    <div class="map-header">
+      <div class="map-title">// LECTURE MAP</div>
+      <div class="map-sub">Clear rooms in order. 4/5 correct unlocks the next room. 5/5 = 3 stars.</div>
+    </div>
+    <div class="room-grid">
+  `;
+  let prevCompleted = true;
+  for (let i = 0; i < ROOMS.length; i++) {
+    const r = ROOMS[i];
+    const p = state.progress[r.id] || { stars: 0, mastery: 0, completed: false };
+    const unlocked = prevCompleted || p.completed;
+    const cls = p.completed ? 'completed' : (unlocked ? 'unlocked' : 'locked');
+    const stars = p.stars > 0 ? '★'.repeat(p.stars) + '☆'.repeat(3 - p.stars) : '';
+    const mastery = p.completed ? `${p.mastery}%` : '';
+    html += `
+      <div class="room-card ${cls}" ${unlocked ? `onclick="startRoom('${r.id}')"` : ''}>
+        <div>
+          <div class="room-id">ROOM ${i + 1} · ${r.id}</div>
+          <div class="room-name">${r.name}</div>
+          <div class="room-date">${r.date}/2026</div>
+        </div>
+        <div class="room-footer">
+          ${unlocked ? `<span class="stars">${stars}</span><span class="mastery">${mastery}</span>` : '<span class="lock-icon">🔒 LOCKED</span>'}
+        </div>
+      </div>
+    `;
+    prevCompleted = p.completed;
+  }
+
+  // Boss
+  const allDone = ROOMS.every(r => state.progress[r.id]?.completed);
+  const bossCls = state.bossDone ? 'completed boss' : (allDone ? 'unlocked boss' : 'locked boss');
+  html += `
+    <div class="room-card ${bossCls}" ${allDone ? 'onclick="startBoss()"' : ''}>
+      <div>
+        <div class="room-id" style="color: var(--danger);">★ FINAL ROUND</div>
+        <div class="room-name">EXAM SIMULATION — Mixed Topics · No Hints · Timer</div>
+        <div class="room-date">All lectures · Stephanopoulos boss fight</div>
+      </div>
+      <div class="room-footer">
+        ${allDone ? (state.bossDone ? `<span class="stars">★★★</span><span style="color:var(--danger)">CLEARED</span>` : '<span style="color: var(--danger);">▶ ENTER</span>') : '<span class="lock-icon">🔒 CLEAR ALL ROOMS</span>'}
+      </div>
+    </div>
+  `;
+
+  html += '</div>';
+  app.innerHTML = html;
+}
+
+function renderRoom() {
+  const room = ROOMS.find(r => r.id === state.currentRoomId);
+  if (!room) { state.screen = 'map'; render(); return; }
+  const q = room.questions[state.currentQIdx];
+  let html = renderHUD();
+  html += `
+    <div class="question-header">
+      <div class="breadcrumb">// <span class="accent">${room.id}</span> · ${room.name}</div>
+      <div class="q-progress">Q ${state.currentQIdx + 1} / ${room.questions.length}</div>
+    </div>
+    <div class="question-card">
+      <div class="q-type-badge">${q.type.toUpperCase()}</div>
+      <div class="q-prompt">${q.prompt}</div>
+      ${renderQuestionBody(q)}
+      ${state.answered ? renderFeedback(q) : ''}
+      <div class="q-actions">
+        ${state.answered
+          ? `<button class="btn" onclick="nextQuestion()">${state.currentQIdx + 1 >= room.questions.length ? 'FINISH ROOM' : 'NEXT →'}</button>`
+          : `<button class="btn" id="submitBtn" onclick="submitAnswer()" ${state.currentAnswer === null ? 'disabled' : ''}>SUBMIT</button>`}
+        <button class="btn secondary" onclick="abandonRoom()">EXIT</button>
+      </div>
+    </div>
+  `;
+  app.innerHTML = html;
+}
+
+function renderQuestionBody(q) {
+  const locked = state.answered ? 'style="pointer-events: none;"' : '';
+  if (q.type === 'mcq' || q.type === 'error') {
+    const options = q.type === 'mcq' ? q.options : q.statements;
+    return `<div class="options" ${locked}>` + options.map((opt, i) => {
+      let cls = '';
+      if (state.currentAnswer === i) cls = 'selected';
+      if (state.answered) {
+        const correctIdx = q.type === 'mcq' ? q.correct : q.wrongIndex;
+        if (i === correctIdx) cls = 'correct';
+        else if (i === state.currentAnswer) cls = 'wrong';
+      }
+      const letter = String.fromCharCode(65 + i);
+      return `<div class="option ${cls}" onclick="pickOption(${i})"><span class="option-letter">${letter}</span><span>${opt}</span></div>`;
+    }).join('') + '</div>';
+  }
+  if (q.type === 'numeric') {
+    return `
+      <div class="numeric-wrap">
+        <input type="number" class="numeric-input" id="numInput" step="any"
+               value="${state.currentAnswer ?? ''}"
+               oninput="state.currentAnswer = this.value === '' ? null : parseFloat(this.value); document.getElementById('submitBtn').disabled = state.currentAnswer === null;"
+               onkeydown="if(event.key==='Enter' && !state.answered && state.currentAnswer !== null) submitAnswer();"
+               ${state.answered ? 'disabled' : 'autofocus'}>
+        <span class="numeric-units">${q.units || ''}</span>
+      </div>
+    `;
+  }
+  if (q.type === 'match') {
+    // currentAnswer holds: { pairs: { leftIdx: rightIdx }, picking: leftIdx | null }
+    if (!state.currentAnswer || typeof state.currentAnswer !== 'object') {
+      state.currentAnswer = { pairs: {}, picking: null };
+    }
+    const ans = state.currentAnswer;
+    const rightShuffled = q._shuffledRight || (q._shuffledRight = shuffle(q.pairs.map((p, i) => ({ text: p.right, originalIdx: i }))));
+    let html = '<div class="match-grid">';
+    // Left column
+    html += '<div><div class="match-col-label">TERMS</div>';
+    q.pairs.forEach((p, i) => {
+      const paired = ans.pairs[i] !== undefined;
+      const selected = ans.picking === i;
+      const pairTag = paired ? `<span class="match-pair-tag">[${getPairLetter(ans.pairs[i], rightShuffled)}]</span>` : '';
+      let revealCls = '';
+      if (state.answered) {
+        revealCls = ans.pairs[i] === i ? 'correct' : 'wrong';
+        revealCls = revealCls === 'correct' ? 'paired' : 'wrong';
+      }
+      html += `<div class="match-item ${paired ? 'paired' : ''} ${selected ? 'selected' : ''} ${state.answered ? revealCls : ''}"
+                onclick="pickMatchLeft(${i})">${pairTag}${p.left}</div>`;
+    });
+    html += '</div>';
+    // Right column (shuffled)
+    html += '<div><div class="match-col-label">DEFINITIONS</div>';
+    rightShuffled.forEach((r, displayIdx) => {
+      const usedBy = Object.entries(ans.pairs).find(([l, rOrig]) => rOrig === r.originalIdx);
+      const paired = !!usedBy;
+      const letter = String.fromCharCode(65 + displayIdx);
+      html += `<div class="match-item ${paired ? 'paired' : ''}" onclick="pickMatchRight(${r.originalIdx})">
+                 <span class="match-pair-tag">[${letter}]</span>${r.text}
+               </div>`;
+    });
+    html += '</div></div>';
+    return html;
+  }
+  return '<div>Unsupported question type.</div>';
+}
+
+function getPairLetter(originalRightIdx, shuffledRight) {
+  const idx = shuffledRight.findIndex(r => r.originalIdx === originalRightIdx);
+  return String.fromCharCode(65 + idx);
+}
+
+function renderFeedback(q) {
+  const correct = state.lastCorrect;
+  return `
+    <div class="feedback ${correct ? 'correct' : 'wrong'}">
+      <div class="feedback-title">${correct ? '✓ CORRECT' : '✗ WRONG'}</div>
+      <div class="feedback-explain">${q.explain}</div>
+    </div>
+  `;
+}
+
+function renderResult() {
+  const room = ROOMS.find(r => r.id === state.currentRoomId);
+  const correct = state.roomResults.filter(r => r).length;
+  const total = state.roomResults.length;
+  const mastery = Math.round(100 * correct / total);
+  const stars = correct === total ? 3 : (correct >= 4 ? 2 : (correct >= 3 ? 1 : 0));
+  const pass = correct >= 4;
+
+  // Persist
+  if (pass) {
+    const existing = state.progress[room.id];
+    if (!existing || stars > existing.stars) {
+      state.progress[room.id] = { stars, mastery, completed: true };
+    } else {
+      state.progress[room.id].completed = true;
+    }
+    sfx.unlock();
+  } else {
+    sfx.wrong();
+  }
+  save();
+
+  app.innerHTML = `
+    ${renderHUD()}
+    <div class="result-screen">
+      <div class="result-headline ${pass ? '' : 'fail'}">${pass ? 'ROOM CLEARED' : 'ROOM FAILED'}</div>
+      <div class="result-room">${room.id} · ${room.name}</div>
+      <div class="result-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+      <div class="result-stats">
+        <div class="result-stat">
+          <div class="result-stat-value">${correct}/${total}</div>
+          <div class="result-stat-label">CORRECT</div>
+        </div>
+        <div class="result-stat">
+          <div class="result-stat-value">${mastery}%</div>
+          <div class="result-stat-label">MASTERY</div>
+        </div>
+        <div class="result-stat">
+          <div class="result-stat-value">${state.streak}</div>
+          <div class="result-stat-label">CURRENT STREAK</div>
+        </div>
+      </div>
+      <div class="mt-lg">
+        <button class="btn" onclick="goMap()">RETURN TO MAP</button>
+        ${!pass ? `<button class="btn secondary" onclick="startRoom('${room.id}')">RETRY ROOM</button>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function renderBossIntro() {
+  sfx.boss();
+  app.innerHTML = `
+    ${renderHUD()}
+    <div class="result-screen boss-mode">
+      <div class="result-headline fail">★ FINAL ROUND ★</div>
+      <div class="result-room">EXAM SIMULATION · 15 questions · 12 minutes · No retry within run</div>
+      <div style="max-width: 600px; margin: 30px auto; line-height: 1.7; font-family: ui-sans-serif, system-ui, sans-serif; color: var(--muted);">
+        Mixed topics. Time pressure. 3 lives. <span style="color: var(--accent);">Get 12/15 to clear.</span>
+        Each correct answer worth 100 XP × streak multiplier. Boss XP awarded only on clear.
+      </div>
+      <div class="mt-lg">
+        <button class="btn danger" onclick="actuallyStartBoss()">▶ BEGIN</button>
+        <button class="btn secondary" onclick="goMap()">NOT YET</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderBossResult() {
+  const correct = state.roomResults.filter(r => r).length;
+  const total = state.roomResults.length;
+  const pass = correct >= 12;
+  if (pass) {
+    state.bossDone = true;
+    state.totalXp += 1000;
+    save();
+    sfx.unlock();
+  } else {
+    sfx.wrong();
+  }
+  app.innerHTML = `
+    ${renderHUD()}
+    <div class="result-screen boss-mode">
+      <div class="result-headline ${pass ? '' : 'fail'}">${pass ? '★ BOSS DEFEATED ★' : 'BOSS WON'}</div>
+      <div class="result-room">${correct}/${total} correct · ${Math.round(100*correct/total)}% mastery</div>
+      ${pass ? '<div style="color: var(--accent); margin: 30px 0; font-size: 18px;">+1000 BONUS XP · You are exam-ready.</div>' : '<div style="color: var(--muted); margin: 30px 0;">Return to the map, polish weak rooms, try again.</div>'}
+      <div class="mt-lg">
+        <button class="btn" onclick="goMap()">RETURN TO MAP</button>
+        ${!pass ? `<button class="btn danger" onclick="actuallyStartBoss()">RETRY BOSS</button>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+// ============================================================
+// EVENT HANDLERS
+// ============================================================
+function goMap() {
+  sfx.click();
+  state.screen = 'map';
+  state.currentRoomId = null;
+  state.currentQIdx = 0;
+  state.currentAnswer = null;
+  state.answered = false;
+  state.roomResults = [];
+  state.lives = 3;  // refill lives between rooms
+  render();
+}
+
+function startRoom(id) {
+  sfx.click();
+  state.screen = 'room';
+  state.currentRoomId = id;
+  state.currentQIdx = 0;
+  state.currentAnswer = null;
+  state.answered = false;
+  state.roomResults = [];
+  state.lives = 3;
+  state.streak = 0;
+  // shuffle each room's MCQ option order? No — keep stable for muscle memory.
+  // Reset any shuffled match arrays so they re-shuffle on retry:
+  ROOMS.find(r => r.id === id).questions.forEach(q => { if (q.type === 'match') delete q._shuffledRight; });
+  render();
+}
+
+function pickOption(i) {
+  if (state.answered) return;
+  sfx.click();
+  state.currentAnswer = i;
+  render();
+}
+
+function pickMatchLeft(leftIdx) {
+  if (state.answered) return;
+  const ans = state.currentAnswer;
+  if (ans.pairs[leftIdx] !== undefined) {
+    // already paired — unpair
+    delete ans.pairs[leftIdx];
+    ans.picking = null;
+  } else {
+    ans.picking = leftIdx;
+  }
+  sfx.click();
+  render();
+  maybeFinalizeMatch();
+}
+
+function pickMatchRight(rightIdx) {
+  if (state.answered) return;
+  const ans = state.currentAnswer;
+  // if this right is already paired, do nothing
+  if (Object.values(ans.pairs).includes(rightIdx)) return;
+  if (ans.picking === null) return;
+  ans.pairs[ans.picking] = rightIdx;
+  ans.picking = null;
+  sfx.click();
+  render();
+  maybeFinalizeMatch();
+}
+
+function maybeFinalizeMatch() {
+  const q = ROOMS.find(r => r.id === state.currentRoomId)?.questions[state.currentQIdx]
+            || BOSS_POOL?.[state.currentQIdx];
+  if (!q || q.type !== 'match') return;
+  const ans = state.currentAnswer;
+  const pairCount = Object.keys(ans.pairs).length;
+  document.getElementById('submitBtn').disabled = pairCount !== q.pairs.length;
+}
+
+function submitAnswer() {
+  const room = state.bossActive
+    ? { questions: BOSS_POOL, id: 'BOSS' }
+    : ROOMS.find(r => r.id === state.currentRoomId);
+  const q = room.questions[state.currentQIdx];
+  let correct = false;
+  if (q.type === 'mcq') correct = state.currentAnswer === q.correct;
+  else if (q.type === 'error') correct = state.currentAnswer === q.wrongIndex;
+  else if (q.type === 'numeric') {
+    const ans = parseFloat(state.currentAnswer);
+    correct = !isNaN(ans) && Math.abs(ans - q.answer) <= (q.tolerance ?? 0.01);
+  } else if (q.type === 'match') {
+    correct = q.pairs.every((_, i) => state.currentAnswer.pairs[i] === i);
+  }
+
+  state.answered = true;
+  state.lastCorrect = correct;
+  state.roomResults.push(correct);
+
+  if (correct) {
+    state.streak++;
+    if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+    const mult = Math.min(5, 1 + Math.floor(state.streak / 3));
+    const gain = (state.bossActive ? 100 : 50) * mult;
+    state.totalXp += gain;
+    sfx.correct();
+  } else {
+    state.streak = 0;
+    state.lives--;
+    sfx.wrong();
+  }
+  save();
+  render();
+
+  // If out of lives mid-room, end the room
+  if (state.lives <= 0 && !state.bossActive) {
+    setTimeout(() => endRoom(), 1400);
+  } else if (state.lives <= 0 && state.bossActive) {
+    setTimeout(() => endBoss(), 1400);
+  }
+}
+
+function nextQuestion() {
+  const room = state.bossActive ? { questions: BOSS_POOL } : ROOMS.find(r => r.id === state.currentRoomId);
+  state.currentQIdx++;
+  state.currentAnswer = null;
+  state.answered = false;
+  if (state.currentQIdx >= room.questions.length) {
+    if (state.bossActive) endBoss();
+    else endRoom();
+    return;
+  }
+  // Reset match answer if next is match
+  const nextQ = room.questions[state.currentQIdx];
+  if (nextQ.type === 'match') state.currentAnswer = { pairs: {}, picking: null };
+  render();
+}
+
+function endRoom() {
+  state.screen = 'result';
+  render();
+}
+
+function abandonRoom() {
+  if (!confirm('Leave this room? Progress within the room is lost.')) return;
+  goMap();
+}
+
+// ============================================================
+// BOSS
+// ============================================================
+let BOSS_POOL = [];
+function startBoss() {
+  sfx.click();
+  state.screen = 'boss-intro';
+  render();
+}
+
+function actuallyStartBoss() {
+  sfx.boss();
+  // Build pool: 10 random from rooms + 5 exclusive
+  const allRoomQs = ROOMS.flatMap(r => r.questions);
+  BOSS_POOL = [...shuffle(allRoomQs).slice(0, 10), ...BOSS_EXCLUSIVE].sort(() => Math.random() - 0.5);
+  // Clear any prior match shuffles
+  BOSS_POOL.forEach(q => { if (q.type === 'match') delete q._shuffledRight; });
+  state.bossActive = true;
+  state.screen = 'room';
+  state.currentRoomId = '★ BOSS ROUND ★';
+  state.currentQIdx = 0;
+  state.currentAnswer = BOSS_POOL[0].type === 'match' ? { pairs: {}, picking: null } : null;
+  state.answered = false;
+  state.roomResults = [];
+  state.lives = 3;
+  state.streak = 0;
+  // Patch the room lookup: render uses currentRoomId, so we wrap
+  render();
+}
+
+function endBoss() {
+  state.bossActive = false;
+  state.screen = 'boss-result';
+  render();
+}
+
+// Patch render() for boss: when bossActive, treat currentRoom as BOSS_POOL
+const originalRenderRoom = renderRoom;
+renderRoom = function() {
+  if (!state.bossActive) return originalRenderRoom();
+  const q = BOSS_POOL[state.currentQIdx];
+  if (!q) { state.screen = 'boss-result'; render(); return; }
+  let html = renderHUD();
+  html += `
+    <div class="question-header">
+      <div class="breadcrumb">// <span class="accent" style="color: var(--danger);">★ BOSS ROUND</span> · EXAM SIMULATION</div>
+      <div class="q-progress">Q ${state.currentQIdx + 1} / ${BOSS_POOL.length}</div>
+    </div>
+    <div class="question-card boss-mode">
+      <div class="q-type-badge" style="border-color: var(--danger); color: var(--danger);">${q.type.toUpperCase()}</div>
+      <div class="q-prompt">${q.prompt}</div>
+      ${renderQuestionBody(q)}
+      ${state.answered ? renderFeedback(q) : ''}
+      <div class="q-actions">
+        ${state.answered
+          ? `<button class="btn danger" onclick="nextQuestion()">${state.currentQIdx + 1 >= BOSS_POOL.length ? 'FINALIZE' : 'NEXT →'}</button>`
+          : `<button class="btn danger" id="submitBtn" onclick="submitAnswer()" ${state.currentAnswer === null || (typeof state.currentAnswer === 'object' && Object.keys(state.currentAnswer.pairs || {}).length !== (q.pairs?.length || 0)) ? 'disabled' : ''}>SUBMIT</button>`}
+        <button class="btn secondary" onclick="abandonBoss()">ABANDON</button>
+      </div>
+    </div>
+  `;
+  app.innerHTML = html;
+};
+
+function abandonBoss() {
+  if (!confirm('Abandon the boss round? You will need to clear all rooms again to retry.')) return;
+  state.bossActive = false;
+  goMap();
+}
+
+// ============================================================
+// UTIL
+// ============================================================
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ============================================================
+// BOOT
+// ============================================================
+render();
+</script>
+</body>
+</html>

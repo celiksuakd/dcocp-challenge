@@ -381,7 +381,10 @@
 // ============================================================
 // QUESTION BANK — DCoCP (Dynamics and Control of Chemical Processes)
 // Course: Prof. Matteo Pelucchi, Politecnico di Milano, AY 2025/26
-// Based on Stephanopoulos "Chemical Process Control" + course calendar
+// Based on Stephanopoulos textbook (Pelucchi's reference) + L1 calendar slide
+// + Practicals 1-3 specific exercise data. NB: per Pelucchi's L1, ~75% of
+// lectures are blackboard-based (no slides) — so non-practical specifics
+// come from Stephanopoulos, the canonical reference for this course.
 // ============================================================
 
 const ROOMS = [
@@ -417,9 +420,9 @@ const ROOMS = [
       { type: 'mcq', prompt: 'A state variable is:',
         options: ['Any process variable', 'A variable whose value at time t, with future inputs, fully determines the future evolution', 'A variable always at steady state', 'The set point'],
         correct: 1, explain: 'States carry the system\'s memory. For a CSTR these are typically C and T (and V if not full). Knowing them at t₀ + future inputs = full future behavior.' },
-      { type: 'numeric', prompt: 'A tank has cross-section A = 2 m². Inflow F<sub>in</sub> = 4 m³/h, outflow F = 3 m³/h. From the mass balance, what is dh/dt? (m/h)',
-        answer: 0.5, tolerance: 0.01, units: 'm/h',
-        explain: 'Mass balance (constant ρ): A·dh/dt = F_in − F → dh/dt = (4−3)/2 = 0.5 m/h. The tank fills.' },
+      { type: 'numeric', prompt: 'Practical 1, Ex.1: a CST tank perfectly mixed and heated. Q = 1000 kW, F<sub>in</sub> = 8 kmol/s, holdup m = 100 kmol, c<sub>p</sub> = 2.5 kJ/kmol/K, T<sub>in</sub> = 300 K. At steady state, compute T_out. (K)',
+        answer: 350, tolerance: 2, units: 'K',
+        explain: 'Steady-state energy balance: F·c_p·(T_out − T_in) = Q → T_out = T_in + Q/(F·c_p) = 300 + 1000/(8·2.5) = 300 + 50 = 350 K. From Pelucchi\'s Practical 1.' },
       { type: 'mcq', prompt: 'Total mass balance on a CSTR with constant density ρ and variable level:',
         options: ['dV/dt = F_in − F', 'V dC/dt = F_in C_in − F C − rV', 'dC/dt = 0', 'dT/dt = (T_in − T)/τ'],
         correct: 0, explain: 'Total mass: ρ dV/dt = ρ F_in − ρ F → dV/dt = F_in − F. The other equations are species or energy balances.' },
@@ -534,9 +537,9 @@ const ROOMS = [
       { type: 'mcq', prompt: 'A proportional controller on a first-order process G<sub>p</sub> = K<sub>p</sub>/(τ<sub>p</sub>s + 1) yields a closed loop that is:',
         options: ['Second-order', 'Still first-order but with τ_CL = τ_p / (1 + K_c K_p)', 'Third-order', 'Unstable'],
         correct: 1, explain: 'For P-control on a 1st-order process, CL is still 1st-order. Effective gain shrinks and τ shrinks — system gets faster but never has overshoot.' },
-      { type: 'numeric', prompt: 'Process K<sub>p</sub> = 2, τ<sub>p</sub> = 5 min, P-controller with K<sub>c</sub> = 3. Closed-loop time constant τ<sub>CL</sub>? (min)',
-        answer: 0.714, tolerance: 0.02, units: 'min',
-        explain: 'τ_CL = τ_p/(1 + K_c K_p) = 5/(1 + 6) = 5/7 ≈ 0.714 min. Higher K_c → faster closed loop.' },
+      { type: 'numeric', prompt: 'Practical 1, Ex.2: NON-interacting tanks in series. Tank 1: A₁ = 30 m², r₁ = 1.2 s/m². The time constant τ₁ = A₁·r₁ = ? (s)',
+        answer: 36, tolerance: 1, units: 's',
+        explain: 'τ = A·r for a linearized first-order tank with outflow F_o = h/r. τ₁ = 30·1.2 = 36 s. Tank 2 has τ₂ = 50·0.7 = 35 s. Non-interacting series → overall 2nd-order: 1/((τ₁s+1)(τ₂s+1)).' },
       { type: 'error', prompt: 'Three of these are TRUE, one is FALSE. Pick the false statement.',
         statements: [
           'Feedback reduces sensitivity to process gain variations',
@@ -782,7 +785,7 @@ function renderTitle() {
       <div class="subtitle">POLITECNICO · MILANO · AY 2025/26</div>
       <div class="title">DCoCP</div>
       <div class="subtitle">CHALLENGE · REACTOR LOCKDOWN</div>
-      <div class="tagline">13 rooms. One exam. Stephanopoulos awaits.</div>
+      <div class="tagline">12 rooms + boss. Stephanopoulos textbook + Pelucchi calendar + Practical exercises.</div>
       <div class="boot-log" id="bootLog"></div>
       <div class="mt-lg">
         <button class="btn" onclick="goMap()">${continueDisabled ? 'INITIATE' : 'CONTINUE'}</button>
@@ -795,7 +798,7 @@ function renderTitle() {
     '> loading lecture map ........... <span class="ok">OK</span>',
     `> rooms detected: <span class="ok">${total}</span> · cleared: <span class="ok">${completed}</span>`,
     `> total XP: <span class="ok">${state.totalXp}</span> · best streak: <span class="warn">${state.bestStreak}</span>`,
-    '> reference: Stephanopoulos, MIT',
+    '> reference: Stephanopoulos (Pelucchi\'s textbook) + Practicals 1-3',
     '> system <span class="ok">ONLINE</span>. proceed.'
   ]);
 }
